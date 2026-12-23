@@ -122,12 +122,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const rescheduleId = params.get("reschedule");
   const doneId     = params.get("done");
   const noshowId   = params.get("noshow");
+  const invoiceId  = params.get("invoice");
 
-  if (cancelId || declineId || rescheduleId || doneId || noshowId) {
+  if (cancelId || declineId || rescheduleId || doneId || noshowId || invoiceId) {
     document.querySelector(".steps").style.display = "none";
     document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
 
-    if (noshowId) {
+    if (invoiceId) {
+      showInvoicePanel(invoiceId);
+    } else if (noshowId) {
       document.getElementById("panel-noshow").classList.add("active");
       document.getElementById("noshow-ref-display").textContent = "Booking ref: " + noshowId;
       window._noshowId = noshowId;
@@ -761,7 +764,7 @@ async function submitBooking() {
     clearTimeout(timeout);
     const data = await r.json();
     if (data.success) {
-      showSuccess();
+      showSuccess(data.bookingId);
     } else {
       alert(data.message || "Time slot unavailable. Please choose another.");
       btn.disabled = false;
@@ -798,9 +801,23 @@ async function verifyBooked(dateStr, timeStr) {
   return false;
 }
 
-function showSuccess() {
+function buildTextLink(bookingId) {
+  const first  = (S.customer.name || "").trim().split(/\s+/)[0];
+  const cancel = bookingId ? ` | Cancel: https://goodcliphair.com/?cancel=${bookingId}` : "";
+  const body =
+    `Good Clip Hair Salon: Hi ${first}, your appointment is confirmed for ${fmtDateLabel(S.date)} at ${fmtTime(S.time)} ` +
+    `(${getSelected().map(s => s.name).join(", ")}). 📍 Sola Salon Studio #14, 351 Strander Blvd, Tukwila WA 98188` +
+    `${cancel} | (425) 793-6303`;
+  const digits = (S.customer.phone || "").replace(/\D/g, "");
+  const sep    = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "&" : "?";
+  return `sms:${digits}${sep}body=${encodeURIComponent(body)}`;
+}
+
+function showSuccess(bookingId) {
   const svcs     = getSelected();
   const totalDur = getTotalDur();
+  const oldBtn   = document.getElementById("btn-text-customer");
+  if (oldBtn) oldBtn.remove();
 
   document.getElementById("success-details").innerHTML = `
     ${row("Stylist",  CFG.stylist)}
@@ -811,6 +828,16 @@ function showSuccess() {
     ${row("Phone",    S.customer.phone)}
     ${S.customer.email ? row("Email", S.customer.email) : ""}`;
 
+  if (STAFF_MODE && !S.customer.email) {
+    const a = document.createElement("a");
+    a.id   = "btn-text-customer";
+    a.href = buildTextLink(bookingId);
+    a.textContent = "📱 Text customer";
+    a.className   = "btn-primary";
+    a.style.cssText = "display:block;text-align:center;text-decoration:none;margin-top:16px;background:#2e7d32;border-color:#2e7d32";
+    document.getElementById("success-details").after(a);
+  }
+
   document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
   document.getElementById("panel-success").classList.add("active");
   for (let i = 1; i <= 4; i++) {
@@ -818,6 +845,243 @@ function showSuccess() {
     s.classList.remove("active"); s.classList.add("done");
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// ─────────────────────────────────────────
+//  INVOICE & TIP (salon only — opens after Done, or via ?invoice=ID)
+// ─────────────────────────────────────────
+const ALL_SERVICES = Object.values(SERVICES).flat();
+
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+function money(n) { return "$" + (Number(n) || 0).toFixed(2); }
+
+function invoiceCall(action, extra) {
+  const p = new URLSearchParams(Object.assign(
+    { action, bookingId: window._invId, pin: STAFF_PIN }, extra || {}));
+  return fetch(CFG.SCRIPT_URL + "?" + p.toString()).then(r => r.json());
+}
+
+async function showInvoicePanel(bookingId, banner) {
+  window._invId = bookingId;
+  document.querySelector(".steps").style.display = "none";
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.getElementById("panel-invoice").classList.add("active");
+  const body = document.getElementById("invoice-body");
+  body.innerHTML = `<p style="text-align:center;color:var(--text-light)">Loading invoice…</p>`;
+
+  let info = null;
+  try { info = await invoiceCall("invoiceInfo"); } catch (e) {}
+  if (!info || !info.success) {
+    body.innerHTML = `<p style="text-align:center;color:#c62828">${escHtml((info && info.message) || "Could not load the invoice. Please try again.")}</p>`;
+    return;
+  }
+  info.banner = banner || "";
+  info.rows   = info.services.split(", ").filter(Boolean).map(n => {
+    const s = ALL_SERVICES.find(x => x.name === n);
+    const rec = s ? s.base : 0;
+    return { name: n, rec, amt: rec, custom: false };
+  });
+  window._inv = info;
+  if (info.paid === "YES") renderInvoicePaid();
+  else if (info.invoiceNo) renderInvoiceIssued();
+  else renderInvoiceForm();
+}
+
+function renderInvoiceForm() {
+  const info = window._inv;
+  const cell = "padding:8px 6px;border-bottom:1px solid #eee";
+  const inputCss = "width:90px;padding:8px;border:2px solid #e0e0e0;border-radius:8px;text-align:right;font-size:1rem";
+  const nameCss  = "width:100%;padding:8px;border:2px solid #e0e0e0;border-radius:8px;font-size:.95rem";
+  const rows = info.rows.map((l, i) => `
+    <tr>
+      <td style="${cell}">${l.custom
+        ? `<input type="text" value="${escHtml(l.name)}" placeholder="Service name" oninput="setRowName(${i}, this.value)" style="${nameCss}">`
+        : escHtml(l.name)}</td>
+      <td style="${cell};text-align:right;color:#888">${l.custom ? "—" : money(l.rec)}</td>
+      <td style="${cell};text-align:right"><input type="number" inputmode="decimal" min="0" step="0.01" value="${l.amt || ""}" placeholder="0" oninput="setRowAmt(${i}, this.value)" style="${inputCss}"></td>
+      <td style="${cell};text-align:right"><button onclick="removeInvoiceRow(${i})" title="Remove" style="border:none;background:none;color:#c62828;font-size:1.2rem;cursor:pointer">×</button></td>
+    </tr>`).join("");
+  let idx = 0;
+  const addList = Object.entries(SERVICES).map(([cat, list]) => `
+    <div style="font-size:.78rem;font-weight:700;color:#888;margin:10px 0 6px">${escHtml(cat)}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">
+      ${list.map(s => `<button onclick="addInvoiceRow(${idx++})" style="padding:8px 12px;border:2px solid #d5e5df;border-radius:20px;background:#f4faf8;cursor:pointer;font-size:.85rem;text-align:left">＋ ${escHtml(s.name)} <span style="color:#888">${money(s.base)}</span></button>`).join("")}
+    </div>`).join("");
+
+  document.getElementById("invoice-body").innerHTML = `
+    ${info.banner}
+    <h2 style="text-align:center;color:var(--primary);margin-bottom:4px">🧾 Invoice</h2>
+    <p style="text-align:center;color:var(--text-light);margin-bottom:16px">${escHtml(info.name)}</p>
+    <table style="width:100%;border-collapse:collapse;margin-bottom:8px">
+      <thead><tr style="font-size:.78rem;color:#888;text-align:right">
+        <th style="text-align:left;padding:6px">Service</th><th style="padding:6px">Suggested</th><th style="padding:6px">Charge</th><th></th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr style="font-weight:700;font-size:1.05rem">
+        <td style="padding:10px 6px">Total</td>
+        <td id="inv-total-rec" style="padding:10px 6px;text-align:right;color:#888"></td>
+        <td id="inv-total-staff" style="padding:10px 6px;text-align:right"></td>
+        <td></td>
+      </tr></tfoot>
+    </table>
+    <div style="border:2px dashed #bbb;border-radius:12px;padding:6px 12px 14px;margin-bottom:16px">
+      <div style="font-weight:700;color:var(--primary);margin-top:8px">Add a service — tap to add</div>
+      ${addList}
+      <button onclick="addInvoiceRow('custom')" style="margin-top:12px;padding:8px 12px;border:2px solid #ddd;border-radius:20px;background:#fff;cursor:pointer;font-size:.85rem">＋ Other (type name &amp; price)</button>
+    </div>
+    <button class="btn-confirm" id="btn-create-invoice" style="width:100%" onclick="createInvoice()">🧾 Create Invoice</button>`;
+  updateInvoiceTotals();
+}
+
+function setRowAmt(i, v)  { window._inv.rows[i].amt  = Number(v) || 0; updateInvoiceTotals(); }
+function setRowName(i, v) { window._inv.rows[i].name = v; }
+
+function removeInvoiceRow(i) {
+  window._inv.rows.splice(i, 1);
+  renderInvoiceForm();
+}
+
+function addInvoiceRow(v) {
+  if (v === "") return;
+  if (v === "custom") {
+    window._inv.rows.push({ name: "", rec: 0, amt: 0, custom: true });
+  } else {
+    const s = ALL_SERVICES[Number(v)];
+    window._inv.rows.push({ name: s.name, rec: s.base, amt: s.base, custom: false });
+  }
+  renderInvoiceForm();
+}
+
+function invoiceLines() {
+  return window._inv.rows
+    .map(l => ({ name: (l.name || "").trim() || "Other", amount: Math.round((Number(l.amt) || 0) * 100) / 100 }))
+    .filter(l => l.amount > 0);
+}
+
+function updateInvoiceTotals() {
+  const rec   = window._inv.rows.reduce((t, l) => t + l.rec, 0);
+  const staff = invoiceLines().reduce((t, l) => t + l.amount, 0);
+  document.getElementById("inv-total-rec").textContent   = money(rec);
+  document.getElementById("inv-total-staff").textContent = money(staff);
+}
+
+async function createInvoice() {
+  const lines = invoiceLines();
+  const total = lines.reduce((t, l) => t + l.amount, 0);
+  if (!(total > 0)) { alert("Enter the amount to charge."); return; }
+  const btn = document.getElementById("btn-create-invoice");
+  btn.disabled = true; btn.textContent = "Creating…";
+  try {
+    const d = await invoiceCall("invoice", { amount: total.toFixed(2), lines: JSON.stringify(lines) });
+    if (!d.success) throw new Error(d.message || "Could not create the invoice.");
+    window._inv.invoiceNo = d.invoiceNo;
+    window._inv.amount    = d.amount;
+    window._inv.charged   = lines;
+    renderInvoiceIssued();
+  } catch (e) {
+    alert(e.message || "Connection error. Please try again.");
+    btn.disabled = false; btn.textContent = "🧾 Create Invoice";
+  }
+}
+
+function invoiceLinesHtml() {
+  const info  = window._inv;
+  const lines = info.charged || [{ name: "Services", amount: info.amount }];
+  return lines.map(l => `
+    <div style="display:flex;justify-content:space-between;padding:4px 0">
+      <span>${escHtml(l.name)}</span><span>${money(l.amount)}</span>
+    </div>`).join("");
+}
+
+function invoiceTextLink() {
+  const info   = window._inv;
+  const first  = (info.name || "").trim().split(/\s+/)[0];
+  const lines  = (info.charged || []).map(l => `${l.name} ${money(l.amount)}`).join(", ");
+  const body   = `Good Clip Hair Salon – Invoice ${info.invoiceNo}: ${lines ? lines + ". " : ""}Total ${money(info.amount)}. Thank you, ${first}! 💚`;
+  const digits = (info.phone || "").replace(/\D/g, "");
+  const sep    = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "&" : "?";
+  return `sms:${digits}${sep}body=${encodeURIComponent(body)}`;
+}
+
+function renderInvoiceIssued() {
+  const info = window._inv;
+  const btnCss = "display:block;text-align:center;text-decoration:none;padding:12px;border-radius:10px;font-weight:700;border:none;cursor:pointer;font-size:.95rem;width:100%";
+  document.getElementById("invoice-body").innerHTML = `
+    ${info.banner}
+    <h2 style="text-align:center;color:var(--primary);margin-bottom:4px">🧾 Invoice ${escHtml(info.invoiceNo)}</h2>
+    <p style="text-align:center;color:var(--text-light);margin-bottom:16px">${escHtml(info.name)}</p>
+    <div style="margin-bottom:8px">${invoiceLinesHtml()}</div>
+    <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1.15rem;padding:10px 0;border-top:2px solid #ddd;margin-bottom:16px">
+      <span>Total</span><span>${money(info.amount)}</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:20px">
+      ${info.phone ? `<a href="${invoiceTextLink()}" style="${btnCss};background:#e3f2fd;color:#1565c0">📱 Text invoice to customer</a>` : ""}
+      ${info.email ? `<button id="btn-email-invoice" onclick="emailInvoiceNow()" style="${btnCss};background:#f3e5f5;color:#6a1b9a">✉️ Email invoice to customer</button>` : ""}
+      <p id="inv-send-status" style="text-align:center;font-size:.85rem;margin:0;min-height:1em"></p>
+    </div>
+    <div style="border-top:1px solid #eee;padding-top:16px">
+      <h3 style="font-size:1rem;color:var(--primary);margin-bottom:10px">After the customer pays — add tip</h3>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        ${[15, 18, 20].map(p => `<button onclick="setTipPct(${p})" style="flex:1;padding:8px;border:2px solid #e0e0e0;border-radius:8px;background:#fff;cursor:pointer;font-weight:700">${p}%</button>`).join("")}
+        <button onclick="setTipPct(0)" style="flex:1;padding:8px;border:2px solid #e0e0e0;border-radius:8px;background:#fff;cursor:pointer">No tip</button>
+      </div>
+      <input id="inv-tip" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Tip amount $"
+             style="width:100%;padding:12px;border:2px solid #e0e0e0;border-radius:10px;font-size:1.05rem;margin-bottom:10px">
+      <button class="btn-confirm" id="btn-save-tip" style="width:100%" onclick="saveTipNow()">💾 Save payment &amp; tip</button>
+    </div>`;
+}
+
+function setTipPct(p) {
+  document.getElementById("inv-tip").value = (window._inv.amount * p / 100).toFixed(2);
+}
+
+async function emailInvoiceNow() {
+  const btn = document.getElementById("btn-email-invoice");
+  const st  = document.getElementById("inv-send-status");
+  btn.disabled = true;
+  try {
+    const d = await invoiceCall("emailInvoice", { lines: JSON.stringify(window._inv.charged || []) });
+    st.style.color = d.success ? "#2e7d32" : "#c62828";
+    st.textContent = d.success ? "✓ Invoice emailed." : (d.message || "Could not send the email.");
+  } catch (e) {
+    st.style.color = "#c62828"; st.textContent = "Connection error.";
+  }
+  btn.disabled = false;
+}
+
+async function saveTipNow() {
+  const raw = document.getElementById("inv-tip").value;
+  const tip = Math.round((Number(raw) || 0) * 100) / 100;
+  const btn = document.getElementById("btn-save-tip");
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const d = await invoiceCall("tip", { tip: tip.toFixed(2) });
+    if (!d.success) throw new Error(d.message || "Could not save.");
+    window._inv.tip  = d.tip;
+    window._inv.paid = "YES";
+    renderInvoicePaid();
+  } catch (e) {
+    alert(e.message || "Connection error. Please try again.");
+    btn.disabled = false; btn.textContent = "💾 Save payment & tip";
+  }
+}
+
+function renderInvoicePaid() {
+  const info = window._inv;
+  document.getElementById("invoice-body").innerHTML = `
+    <div class="success-icon" style="background:#2e7d32">✓</div>
+    <h2 style="color:#2e7d32;text-align:center;margin-bottom:4px">Paid</h2>
+    <p style="text-align:center;color:var(--text-light);margin-bottom:16px">${escHtml(info.name)} · ${escHtml(info.invoiceNo)}</p>
+    <div style="max-width:300px;margin:0 auto">
+      <div style="display:flex;justify-content:space-between;padding:4px 0"><span>Services</span><span>${money(info.amount)}</span></div>
+      <div style="display:flex;justify-content:space-between;padding:4px 0"><span>Tip</span><span>${money(info.tip)}</span></div>
+      <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1.15rem;padding:10px 0;border-top:2px solid #ddd">
+        <span>Total received</span><span>${money(info.amount + info.tip)}</span>
+      </div>
+    </div>
+    <p style="text-align:center;color:var(--text-light);font-size:.8rem;margin-top:12px">Saved to the Bookings sheet.</p>`;
 }
 
 // ─────────────────────────────────────────
@@ -837,11 +1101,9 @@ async function performDone() {
       const freedMsg = data.freedMinutes > 0
         ? `<strong>${data.freedMinutes} min</strong> freed up — now open for new bookings.`
         : `The appointment is marked complete.`;
-      document.getElementById("panel-done").innerHTML = `
-        <div class="success-icon" style="background:#2e7d32">✅</div>
-        <h2 style="color:#2e7d32;text-align:center">Marked as Done</h2>
-        <p style="text-align:center;color:var(--text-light);margin-bottom:8px">${freedMsg}</p>
-        <p style="text-align:center;color:var(--text-light)">Ends at <strong>${data.newEnd || ""}</strong></p>`;
+      showInvoicePanel(bookingId,
+        `<p style="text-align:center;color:#2e7d32;font-weight:700;margin-bottom:4px">✅ Marked as Done</p>` +
+        `<p style="text-align:center;color:var(--text-light);font-size:.85rem;margin-bottom:16px">${freedMsg}</p>`);
     } else {
       alert(data.message || "Unable to mark done. Please try again.");
       btn.disabled = false;
