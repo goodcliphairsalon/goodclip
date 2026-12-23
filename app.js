@@ -1022,7 +1022,12 @@ function renderInvoiceIssued() {
       <p id="inv-send-status" style="text-align:center;font-size:.85rem;margin:0;min-height:1em"></p>
     </div>
     <div style="border-top:1px solid #eee;padding-top:16px">
-      <h3 style="font-size:1rem;color:var(--primary);margin-bottom:10px">After the customer pays — add tip</h3>
+      <h3 style="font-size:1rem;color:var(--primary);margin-bottom:10px">After the customer pays</h3>
+      <div style="font-size:.8rem;color:#888;margin-bottom:6px">Payment method</div>
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        ${["Card", "Zelle", "Cash"].map(m => `<button class="pay-method" data-m="${m}" onclick="setPayMethod('${m}')" style="flex:1;padding:12px;border:2px solid #e0e0e0;border-radius:10px;background:#fff;cursor:pointer;font-weight:700;font-size:.95rem">${m === "Card" ? "💳 " : m === "Zelle" ? "🏦 " : "💵 "}${m}</button>`).join("")}
+      </div>
+      <div style="font-size:.8rem;color:#888;margin-bottom:6px">Tip</div>
       <div style="display:flex;gap:8px;margin-bottom:10px">
         ${[15, 18, 20].map(p => `<button onclick="setTipPct(${p})" style="flex:1;padding:8px;border:2px solid #e0e0e0;border-radius:8px;background:#fff;cursor:pointer;font-weight:700">${p}%</button>`).join("")}
         <button onclick="setTipPct(0)" style="flex:1;padding:8px;border:2px solid #e0e0e0;border-radius:8px;background:#fff;cursor:pointer">No tip</button>
@@ -1031,6 +1036,15 @@ function renderInvoiceIssued() {
              style="width:100%;padding:12px;border:2px solid #e0e0e0;border-radius:10px;font-size:1.05rem;margin-bottom:10px">
       <button class="btn-confirm" id="btn-save-tip" style="width:100%" onclick="saveTipNow()">💾 Save payment &amp; tip</button>
     </div>`;
+}
+
+function setPayMethod(m) {
+  window._inv.method = m;
+  document.querySelectorAll(".pay-method").forEach(b => {
+    const on = b.dataset.m === m;
+    b.style.borderColor = on ? "#2e7d32" : "#e0e0e0";
+    b.style.background  = on ? "#e8f5e9" : "#fff";
+  });
 }
 
 function setTipPct(p) {
@@ -1052,12 +1066,13 @@ async function emailInvoiceNow() {
 }
 
 async function saveTipNow() {
+  if (!window._inv.method) { alert("Choose a payment method: Card, Zelle or Cash."); return; }
   const raw = document.getElementById("inv-tip").value;
   const tip = Math.round((Number(raw) || 0) * 100) / 100;
   const btn = document.getElementById("btn-save-tip");
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    const d = await invoiceCall("tip", { tip: tip.toFixed(2) });
+    const d = await invoiceCall("tip", { tip: tip.toFixed(2), method: window._inv.method });
     if (!d.success) throw new Error(d.message || "Could not save.");
     window._inv.tip  = d.tip;
     window._inv.paid = "YES";
@@ -1077,6 +1092,7 @@ function renderInvoicePaid() {
     <div style="max-width:300px;margin:0 auto">
       <div style="display:flex;justify-content:space-between;padding:4px 0"><span>Services</span><span>${money(info.amount)}</span></div>
       <div style="display:flex;justify-content:space-between;padding:4px 0"><span>Tip</span><span>${money(info.tip)}</span></div>
+      <div style="display:flex;justify-content:space-between;padding:4px 0"><span>Paid by</span><span>${escHtml(info.method || "—")}</span></div>
       <div style="display:flex;justify-content:space-between;font-weight:700;font-size:1.15rem;padding:10px 0;border-top:2px solid #ddd">
         <span>Total received</span><span>${money(info.amount + info.tip)}</span>
       </div>
