@@ -167,6 +167,8 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 function activateStaffMode() {
+  renderCalendar();               // mở Chủ nhật sau khi nhập PIN
+  if (S.date) fetchSlots(S.date);
   const banner = document.createElement("div");
   banner.id = "staff-banner";
   banner.innerHTML = "🔑 Staff Mode — Booking for Customer";
@@ -439,7 +441,7 @@ function renderCalendar() {
     const dow       = date.getDay();
     const past      = date < today;
     const tooFar    = date > maxDate;
-    const open      = CFG.openDays.includes(dow);
+    const open      = STAFF_MODE || CFG.openDays.includes(dow);   // tiệm nhận khách cả Chủ nhật
     const dateStr   = fmtDate(date);
     const closedInfo = (!past && !tooFar) ? getClosedInfo(dateStr) : null;
     const isSalonClosed = !!closedInfo;
@@ -556,8 +558,9 @@ function buildSlots() {
 }
 
 function genSlots(totalDur) {
-  const openMin   = CFG.openHour * 60;
-  const closeMin  = CFG.closeHour * 60;
+  // Staff mode: 6:00 AM – nửa đêm; khách online theo giờ mở cửa
+  const openMin   = (STAFF_MODE ? 6  : CFG.openHour)  * 60;
+  const closeMin  = (STAFF_MODE ? 24 : CFG.closeHour) * 60;
   const bookedSet = new Set(S.bookedSlots);
   const opt       = CFG.optimization || "reduce";
 
