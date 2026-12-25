@@ -46,8 +46,10 @@
   </details>
   <div class="bar" style="margin-top:12px">
     <input id="q" type="search" placeholder="🔍 Search name or phone" style="flex:1">
+    <button id="due">🔔 Due</button>
     <button id="reload">↻</button>
   </div>
+  <p class="muted" style="margin-bottom:8px">Next visit is an estimate from the customer's average gap (30 days after a first visit).</p>
   <div id="list"></div>
 </div>
 
@@ -95,14 +97,41 @@ async function stats() {
   } catch (e) {}
 }
 
+const DAY = 86400000;
+let dueOnly = false;
+
+// Ngày dự kiến quay lại = lần đến gần nhất + khoảng cách trung bình
+function nextVisit(c) {
+  const last = new Date(c.lastVisit);
+  if (isNaN(last)) return null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const booked = last > today;   // đã có lịch hẹn sắp tới
+  const date = booked ? last : new Date(last.getTime() + (c.avgDays ? Math.max(14, c.avgDays) : 30) * DAY);
+  return { date, booked, days: Math.round((date - today) / DAY) };
+}
+// Đến hạn: trong 7 ngày tới hoặc trễ không quá 90 ngày
+const isDue = c => c.status !== "BLOCKED" && c.next && !c.next.booked && c.next.days <= 7 && c.next.days >= -90;
+const fmt = d => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+function reminder(c) {
+  const first = String(c.name || "").trim().split(/\s+/)[0] || "there";
+  return "Hi " + first + ", it's Good Clip Hair Salon. It's about time for your next visit! " +
+    "Book at https://goodcliphair.com or call/text (425) 793-6303. See you soon!";
+}
+
 function draw() {
   const q = $("q").value.trim().toLowerCase();
-  const found = customers.filter(c => !q || String(c.name).toLowerCase().includes(q) || String(c.phone).includes(q));
+  customers.forEach(c => c.next = nextVisit(c));
+  let found = customers.filter(c => !q || String(c.name).toLowerCase().includes(q) || String(c.phone).includes(q));
+  $("due").textContent = "🔔 Due (" + customers.filter(isDue).length + ")";
+  $("due").className = dueOnly ? "primary" : "";
+  if (dueOnly) found = found.filter(isDue).sort((a, b) => b.next.days - a.next.days);
   $("list").innerHTML = found.slice(0, 100).map(c => {
     const phone = String(c.phone || "").replace(/\D/g, "");
     return `<div class="box">
       <b>${esc(c.name)}</b> <span class="muted">${esc(c.status)}</span>
-      <div><a href="tel:${phone}">📞 ${esc(phone)}</a> &nbsp; <a href="sms:${phone}">📱 Text</a></div>
+      <div><a href="tel:${phone}">📞 ${esc(phone)}</a> &nbsp; <a href="sms:${phone}">📱 Text</a> &nbsp; <a href="sms:${phone}?&body=${encodeURIComponent(reminder(c))}" target="_top">🔔 Remind</a></div>
+      ${c.next ? `<div style="font-size:.85rem;color:${isDue(c) ? "#c62828" : "#1C3D35"}">${c.next.booked ? "✅ Booked" : "📅 Next visit ~"} ${fmt(c.next.date)}${isDue(c) && c.next.days < 0 ? ` (${-c.next.days} days late)` : ""}</div>` : ""}
       <div class="muted">${Number(c.totalVisits) || 0} visits · $${Number(c.totalSpent) || 0} · last ${esc(c.lastVisit || "—")}</div>
       <div class="muted">${esc(c.services)}</div>
       ${c.status === "BLOCKED" ? `<button data-phone="${esc(c.phone)}">✅ Unblock</button>` : ""}
@@ -114,6 +143,7 @@ function draw() {
 $("login").addEventListener("submit", e => { e.preventDefault(); pin = $("pin").value; load(); });
 $("reload").addEventListener("click", load);
 $("q").addEventListener("input", draw);
+$("due").addEventListener("click", () => { dueOnly = !dueOnly; draw(); });
 $("list").addEventListener("click", async e => {
   const phone = e.target.dataset?.phone;
   if (!phone || !confirm("Unblock this customer?")) return;
