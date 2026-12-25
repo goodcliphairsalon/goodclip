@@ -48,6 +48,8 @@
   <button id="showAdd" class="primary" style="width:100%;margin-bottom:12px">＋ Add walk-in (no booking)</button>
   <form id="add" class="item" hidden>
     <b>Walk-in customer</b>
+    <input id="a-find" type="search" placeholder="🔍 Find existing customer (name or phone)" autocomplete="off" style="width:100%;margin-top:8px">
+    <div id="a-matches" class="bar" style="margin:6px 0 0"></div>
     <div class="fields">
       <label>Name<input id="a-name" required></label>
       <label>Phone (optional)<input id="a-phone" type="tel"></label>
@@ -195,7 +197,44 @@ $("a-svcs").addEventListener("click", e => {
   drawServices();
 });
 
+let customers = null, matches = [];
+
+function drawMatches() {
+  const q = $("a-find").value.trim().toLowerCase();
+  const digits = q.replace(/\D/g, "");
+  matches = !q || !customers ? [] : customers.filter(c =>
+    c.name.toLowerCase().includes(q) || (digits.length >= 3 && c.phone.includes(digits))).slice(0, 8);
+  $("a-matches").innerHTML = matches.map((c, i) =>
+    `<button type="button" data-i="${i}" style="font-size:.85rem">${esc(c.name)} · ${esc(c.phone)}</button>`).join("")
+    || (q ? `<span class="muted">${customers ? "No match — type the name below." : "Loading customers…"}</span>` : "");
+}
+
+async function loadCustomers() {
+  if (customers) return;
+  try {
+    const d = await api({ action: "custList", pin });
+    if (!d.success) throw new Error(d.message);
+    customers = d.list;
+    drawMatches();
+  } catch (e) {
+    $("a-matches").textContent = "Could not load customers. Type the name below.";
+  }
+}
+
+$("a-find").addEventListener("input", drawMatches);
+$("a-find").addEventListener("keydown", e => { if (e.key === "Enter") e.preventDefault(); });
+$("a-matches").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const c = matches[Number(b.dataset.i)];
+  $("a-name").value = c.name;
+  $("a-phone").value = c.phone;
+  $("a-find").value = "";
+  drawMatches();
+});
+
 $("showAdd").addEventListener("click", () => {
+  loadCustomers();
   $("add").hidden = !$("add").hidden;
   $("a-date").max = todayStr();
   if (!$("a-date").value) $("a-date").value = todayStr();
@@ -217,6 +256,8 @@ $("add").addEventListener("submit", async e => {
     rows.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     picked.clear();
     $("add").reset();
+    customers = null; // tải lại để có khách mới
+    drawMatches();
     $("add").hidden = true;
     render();
     alert("Saved: " + d.row.name + " " + money(d.row.amount + d.row.tip));
