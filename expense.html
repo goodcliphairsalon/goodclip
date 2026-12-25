@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>GoodClip Expense &amp; Tax</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",sans-serif}
+  body{background:#f5f5f5;color:#222;padding:14px;max-width:720px;margin:0 auto}
+  h1{font-size:1.25rem;color:#1C3D35;margin-bottom:12px}
+  h2{font-size:1.05rem;color:#1C3D35;margin:16px 0 8px}
+  input,select,button{font-size:1rem;padding:10px;border:2px solid #ddd;border-radius:10px;background:#fff;min-width:0}
+  button{cursor:pointer;font-weight:700}
+  .primary{background:#1C3D35;border-color:#1C3D35;color:#fff}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .box,table{background:#fff;border-radius:12px;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+  .box{padding:12px;margin-bottom:10px}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .fields input,.fields select{width:100%}
+  .fields label{font-size:.75rem;color:#777}
+  .muted{color:#777;font-size:.8rem}
+  table{width:100%;border-collapse:collapse;font-size:.88rem}
+  td{padding:8px 10px;border-bottom:1px solid #eee}
+  td:last-child{text-align:right;white-space:nowrap}
+  tr.total td{font-weight:700;border-top:2px solid #ccc}
+  #msg{color:#c62828;margin:8px 0}
+  [hidden]{display:none!important}
+  @media print{.noprint{display:none!important}body{background:#fff}}
+</style>
+</head>
+<body>
+<h1>🧾 GoodClip Expense &amp; Tax</h1>
+
+<form id="login" class="bar">
+  <input id="pin" type="password" placeholder="Owner password" autocomplete="current-password" required>
+  <button class="primary">Open</button>
+</form>
+<p id="msg"></p>
+
+<div id="app" hidden>
+  <div class="bar noprint">
+    <select id="year"></select>
+    <button id="tabExp" class="primary">Expenses</button>
+    <button id="tabTax">Tax summary</button>
+    <a href="income.html" style="align-self:center">Income →</a>
+  </div>
+
+  <section id="expView">
+    <form id="add" class="box">
+      <div class="fields">
+        <label>For<select id="scope"><option value="Business">Salon</option><option value="Personal">Personal</option></select></label>
+        <label>Category<select id="category" required></select></label>
+        <label>Date<input id="date" type="date" required></label>
+        <label>Amount $<input id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+        <label>Paid to / from<input id="vendor"></label>
+        <label>Paid by<select id="method"><option>Card</option><option>Zelle</option><option>Cash</option><option>Check</option><option>Bank</option></select></label>
+        <label>Note<input id="note"></label>
+        <button class="primary">Add</button>
+      </div>
+    </form>
+    <div id="list"></div>
+  </section>
+
+  <section id="taxView" hidden>
+    <p class="muted">Worksheet for your tax preparer. It is not a tax return and does not calculate tax owed. Please do not enter SSN or bank account numbers.</p>
+    <div id="tax"></div>
+    <div class="bar noprint" style="margin-top:12px">
+      <button id="csv">Download CSV</button>
+      <button id="print">Print / Save PDF</button>
+    </div>
+  </section>
+</div>
+
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxXIb8DcV8BO_COFSWDQNPDglJOoArQdYi3qftAEkIfmsYW48l1ccGNkJ6RCuoKTliL/exec";
+const $ = id => document.getElementById(id);
+const money = n => (n < 0 ? "-$" : "$") + Math.abs(Number(n) || 0).toFixed(2);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const sum = list => list.reduce((t, r) => t + r.amount, 0);
+
+// Tên mục theo dòng của IRS Schedule C
+const CATEGORIES = {
+  Business: ["Advertising", "Car / mileage", "Card processing fees", "Contract labor", "Equipment", "Insurance",
+    "Legal & professional", "Office expense", "Rent (salon suite)", "Repairs", "Supplies", "Products for resale",
+    "Taxes & licenses", "Travel", "Meals", "Utilities & phone", "Software", "Wages", "Education", "Other",
+    "Other income (retail sales)"],
+  Personal: ["INCOME: W-2 wages", "INCOME: Interest / dividends", "INCOME: Other",
+    "Mortgage interest", "Property tax", "Charity", "Medical", "Health insurance", "Childcare",
+    "Tuition", "Retirement contribution", "Estimated tax paid", "Other"],
+};
+const isIncome = r => r.category.startsWith("INCOME:") || r.category.startsWith("Other income");
+
+let pin = "", expenses = [], bookings = [];
+const year0 = new Date().getFullYear();
+for (let y = year0; y >= year0 - 3; y--) $("year").add(new Option(y, y));
+$("date").value = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
+const api = body => fetch(SCRIPT_URL, {
+  method: "POST",
+  headers: { "Content-Type": "text/plain;charset=utf-8" },
+  body: JSON.stringify(Object.assign({ pin, year: $("year").value }, body)),
+}).then(r => r.json()).then(d => {
+  if (!d.success) throw new Error(d.message || "Server error.");
+  return d;
+});
+
+function fillCategories() {
+  $("category").innerHTML = CATEGORIES[$("scope").value].map(c => `<option>${esc(c)}</option>`).join("");
+}
+
+async function load() {
+  $("msg").textContent = "Loading…";
+  try {
+    const [e, i] = await Promise.all([api({ action: "expList" }), api({ action: "incomeList" })]);
+    expenses = e.list; bookings = i.list;
+    $("msg").textContent = "";
+    $("login").hidden = true;
+    $("app").hidden = false;
+    render();
+  } catch (err) {
+    $("app").hidden = true;
+    $("login").hidden = false;
+    $("msg").textContent = err.message || "Connection error.";
+  }
+}
+
+// Gom thành các phần [tiêu đề, [[mục, số tiền]], tổng]
+function report() {
+  const byCat = list => [...new Set(list.map(r => r.category))].sort()
+    .map(c => [c, sum(list.filter(r => r.category === c))]);
+  const biz = expenses.filter(r => r.scope === "Business");
+  const per = expenses.filter(r => r.scope === "Personal");
+  const services = bookings.reduce((t, r) => t + r.amount, 0);
+  const tips = bookings.reduce((t, r) => t + r.tip, 0);
+  const retail = sum(biz.filter(isIncome));
+  const income = [["Services", services], ["Tips", tips], ["Other / retail sales", retail]];
+  const costs = byCat(biz.filter(r => !isIncome(r)));
+  const totalIn = services + tips + retail;
+  const totalOut = costs.reduce((t, r) => t + r[1], 0);
+  return [
+    ["Salon — income", income, totalIn],
+    ["Salon — expenses", costs, totalOut],
+    ["Salon — net profit", [["Income minus expenses", totalIn - totalOut]], null],
+    ["Personal — income", byCat(per.filter(isIncome)), sum(per.filter(isIncome))],
+    ["Personal — deductions & payments", byCat(per.filter(r => !isIncome(r))), sum(per.filter(r => !isIncome(r)))],
+  ];
+}
+
+function render() {
+  $("list").innerHTML = [...expenses].sort((a, b) => b.date.localeCompare(a.date)).map(r => `
+    <div class="box" style="display:flex;justify-content:space-between;gap:8px">
+      <div><b>${esc(r.category)}</b> <span class="muted">${r.date} · ${r.scope === "Personal" ? "Personal" : "Salon"}</span>
+        <div class="muted">${esc([r.vendor, r.method, r.note].filter(Boolean).join(" · "))}</div></div>
+      <div style="text-align:right"><b>${money(r.amount)}</b><br><button class="del" data-id="${esc(r.id)}" style="padding:2px 8px;font-size:.8rem">Delete</button></div>
+    </div>`).join("") || `<p class="muted">No entries for this year.</p>`;
+
+  const missing = bookings.filter(r => !r.amount).length;
+  $("tax").innerHTML = `<h2>Tax year ${esc($("year").value)}</h2>` +
+    (missing ? `<p style="color:#c62828">${missing} past bookings have no amount entered — income is incomplete.</p>` : "") +
+    report().map(([title, rows, total]) => `<h2>${title}</h2><table>${
+      rows.map(r => `<tr><td>${esc(r[0])}</td><td>${money(r[1])}</td></tr>`).join("") || `<tr><td>No entries</td><td>$0.00</td></tr>`
+    }${total === null ? "" : `<tr class="total"><td>Total</td><td>${money(total)}</td></tr>`}</table>`).join("");
+}
+
+function show(tax) {
+  $("taxView").hidden = !tax;
+  $("expView").hidden = tax;
+  $("tabTax").className = tax ? "primary" : "";
+  $("tabExp").className = tax ? "" : "primary";
+}
+
+$("login").addEventListener("submit", e => { e.preventDefault(); pin = $("pin").value; load(); });
+$("year").addEventListener("change", load);
+$("scope").addEventListener("change", fillCategories);
+$("tabExp").addEventListener("click", () => show(false));
+$("tabTax").addEventListener("click", () => show(true));
+$("print").addEventListener("click", () => window.print());
+
+$("add").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = e.submitter;
+  btn.disabled = true;
+  try {
+    const d = await api({ action: "expAdd", scope: $("scope").value, category: $("category").value,
+      date: $("date").value, amount: $("amount").value, vendor: $("vendor").value,
+      method: $("method").value, note: $("note").value });
+    if (d.row.date.slice(0, 4) === $("year").value) expenses.push(d.row);
+    else alert("Saved in " + d.row.date.slice(0, 4) + ".");
+    $("amount").value = $("vendor").value = $("note").value = "";
+    render();
+  } catch (err) {
+    alert(err.message || "Connection error. Check the list before adding again.");
+  }
+  btn.disabled = false;
+});
+
+$("list").addEventListener("click", async e => {
+  if (!e.target.classList.contains("del") || !confirm("Delete this entry?")) return;
+  const id = e.target.dataset.id;
+  try {
+    await api({ action: "expDelete", id });
+    expenses = expenses.filter(r => r.id !== id);
+    render();
+  } catch (err) { alert(err.message); }
+});
+
+$("csv").addEventListener("click", () => {
+  const cell = v => `"${String(v).replace(/^[=+\-@](?!\d)/, "'$&").replace(/"/g, '""')}"`;
+  const rows = [["Section", "Item", "Amount"]];
+  report().forEach(([title, list, total]) => {
+    list.forEach(r => rows.push([title, r[0], r[1].toFixed(2)]));
+    if (total !== null) rows.push([title, "TOTAL", total.toFixed(2)]);
+  });
+  rows.push([], ["Date", "For", "Category", "Paid to/from", "Amount", "Paid by", "Note"]);
+  expenses.forEach(r => rows.push([r.date, r.scope, r.category, r.vendor, r.amount.toFixed(2), r.method, r.note]));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + rows.map(r => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+  a.download = "goodclip-tax-" + $("year").value + ".csv";
+  a.click();
+});
+
+fillCategories();
+</script>
+</body>
+</html>
