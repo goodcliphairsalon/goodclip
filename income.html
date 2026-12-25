@@ -102,6 +102,7 @@ async function load() {
     $("msg").textContent = "";
     $("login").hidden = true;
     $("app").hidden = false;
+    sessionStorage.setItem("gcPin", pin);
     render();
   } catch (e) {
     $("msg").textContent = "Connection error.";
@@ -268,6 +269,8 @@ $("add").addEventListener("submit", async e => {
 });
 
 $("login").addEventListener("submit", e => { e.preventDefault(); pin = $("pin").value; load(); });
+// Đã nhập Owner PIN ở tab khác thì mở luôn
+if (sessionStorage.getItem("gcPin")) { pin = sessionStorage.getItem("gcPin"); load(); }
 $("year").addEventListener("change", load);
 $("month").addEventListener("change", render);
 $("missing").addEventListener("change", render);

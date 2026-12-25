@@ -65,10 +65,16 @@ let closedPeriods = [];  // [{start:"2026-07-04", end:"2026-07-04", reason:"..."
 // ─────────────────────────────────────────
 //  BOOT
 // ─────────────────────────────────────────
-const STAFF_PIN  = "6303";   // change here to update PIN
+// Staff dùng Owner PIN: chỉ kiểm tra ở Apps Script, không ghi vào code
+const getPin = () => sessionStorage.getItem("gcPin") || "";
+const postApi = body => fetch(CFG.SCRIPT_URL, {
+  method: "POST",
+  headers: { "Content-Type": "text/plain;charset=utf-8" },
+  body: JSON.stringify(body),
+}).then(r => r.json());
 let   STAFF_MODE = false;
 
-function showStaffPinOverlay() {
+function showStaffPinOverlay(onOk) {
   // Full-screen overlay — blocks entire page until correct PIN entered
   const overlay = document.createElement("div");
   overlay.id = "staff-pin-overlay";
@@ -77,9 +83,9 @@ function showStaffPinOverlay() {
       <div style="font-size:28px;margin-bottom:8px">🔑</div>
       <div style="font-weight:700;font-size:16px;color:#1C3D35;margin-bottom:4px">Staff Access</div>
       <div style="font-size:13px;color:#666;margin-bottom:18px">Enter PIN to continue</div>
-      <input id="staff-pin-input" type="password" inputmode="numeric" maxlength="8"
-        placeholder="PIN"
-        style="width:100%;box-sizing:border-box;padding:10px 14px;font-size:18px;text-align:center;border:2px solid #ccc;border-radius:8px;outline:none;letter-spacing:6px">
+      <input id="staff-pin-input" type="password" autocomplete="current-password"
+        placeholder="Owner PIN"
+        style="width:100%;box-sizing:border-box;padding:10px 14px;font-size:18px;text-align:center;border:2px solid #ccc;border-radius:8px;outline:none">
       <div id="staff-pin-err" style="color:#c00;font-size:12px;margin-top:6px;min-height:16px"></div>
       <button id="staff-pin-btn"
         style="margin-top:12px;width:100%;padding:11px;background:#1C3D35;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer">
@@ -99,16 +105,26 @@ function showStaffPinOverlay() {
   const btn   = document.getElementById("staff-pin-btn");
   const err   = document.getElementById("staff-pin-err");
 
-  function tryPin() {
-    if (input.value === STAFF_PIN) {
-      STAFF_MODE = true;
-      overlay.remove();
-      activateStaffMode();
-    } else {
+  async function tryPin() {
+    const pin = input.value;
+    btn.disabled = true;
+    err.textContent = "";
+    try {
+      const d = await postApi({ action: "checkPin", pin });
+      if (d.success) {
+        sessionStorage.setItem("gcPin", pin);
+        overlay.remove();
+        if (onOk) return onOk();
+        STAFF_MODE = true;
+        return activateStaffMode();
+      }
       err.textContent = "Incorrect PIN. Try again.";
       input.value = "";
-      input.focus();
+    } catch (e) {
+      err.textContent = "Connection error. Try again.";
     }
+    btn.disabled = false;
+    input.focus();
   }
   btn.addEventListener("click", tryPin);
   input.addEventListener("keydown", e => { if (e.key === "Enter") tryPin(); });
@@ -195,8 +211,7 @@ function activateStaffMode() {
   }
 
   // Load past customers for autocomplete
-  fetch(CFG.SCRIPT_URL + "?action=customers")
-    .then(r => r.json())
+  postApi({ action: "customers", pin: getPin() })
     .then(d => { if (d.customers) setupStaffAutocomplete(d.customers); })
     .catch(() => {});
 }
@@ -861,9 +876,7 @@ function escHtml(s) {
 function money(n) { return "$" + (Number(n) || 0).toFixed(2); }
 
 function invoiceCall(action, extra) {
-  const p = new URLSearchParams(Object.assign(
-    { action, bookingId: window._invId, pin: STAFF_PIN }, extra || {}));
-  return fetch(CFG.SCRIPT_URL + "?" + p.toString()).then(r => r.json());
+  return postApi(Object.assign({ action, bookingId: window._invId, pin: getPin() }, extra || {}));
 }
 
 async function showInvoicePanel(bookingId, banner) {
@@ -876,6 +889,10 @@ async function showInvoicePanel(bookingId, banner) {
 
   let info = null;
   try { info = await invoiceCall("invoiceInfo"); } catch (e) {}
+  if (info && info.message === "Invalid PIN.") {   // chưa nhập PIN
+    sessionStorage.removeItem("gcPin");
+    return showStaffPinOverlay(() => showInvoicePanel(bookingId, banner));
+  }
   if (!info || !info.success) {
     body.innerHTML = `<p style="text-align:center;color:#c62828">${escHtml((info && info.message) || "Could not load the invoice. Please try again.")}</p>`;
     return;

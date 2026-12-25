@@ -118,6 +118,7 @@ async function load() {
     $("msg").textContent = "";
     $("login").hidden = true;
     $("app").hidden = false;
+    sessionStorage.setItem("gcPin", pin);
     render();
   } catch (err) {
     $("app").hidden = true;
@@ -172,6 +173,8 @@ function show(tax) {
 }
 
 $("login").addEventListener("submit", e => { e.preventDefault(); pin = $("pin").value; load(); });
+// Đã nhập Owner PIN ở tab khác thì mở luôn
+if (sessionStorage.getItem("gcPin")) { pin = sessionStorage.getItem("gcPin"); load(); }
 $("year").addEventListener("change", load);
 $("scope").addEventListener("change", fillCategories);
 $("tabExp").addEventListener("click", () => show(false));
