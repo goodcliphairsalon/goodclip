@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GoodClip">
+<meta name="theme-color" content="#1C3D35">
+<link rel="apple-touch-icon" href="logo.jpg">
+<title>GoodClip Salon</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Segoe UI",sans-serif}
+  html,body{height:100%}
+  body{display:flex;flex-direction:column;background:#f5f5f5;padding-top:env(safe-area-inset-top,0px)}
+  main{flex:1;min-height:0}
+  iframe{width:100%;height:100%;border:0;display:block}
+  iframe[hidden]{display:none}
+  nav{display:flex;background:#1C3D35;padding-bottom:env(safe-area-inset-bottom,0px)}
+  nav button{flex:1;background:none;border:0;color:#b9cbc5;padding:8px 2px;font-size:.75rem;cursor:pointer}
+  nav button span{display:block;font-size:1.3rem}
+  nav button[aria-current="page"]{color:#fff;font-weight:700;background:rgba(255,255,255,.14)}
+</style>
+</head>
+<body>
+<main id="pages"></main>
+<nav id="tabs"></nav>
+<script>
+const TABS = [
+  ["booking", "📅", "Booking", "index.html"],
+  ["staff",   "✂️", "Staff",   "index.html?staff=1"],
+  ["income",  "💵", "Income",  "income.html"],
+  ["expense", "🧾", "Expense", "expense.html"],
+];
+const pages = document.getElementById("pages"), tabs = document.getElementById("tabs");
+const frames = {};
+
+// Mỗi trang chỉ tải khi bấm lần đầu, sau đó giữ nguyên (không phải nhập lại mật khẩu)
+function open(id) {
+  const tab = TABS.find(t => t[0] === id) || TABS[1];
+  if (!frames[tab[0]]) {
+    const f = document.createElement("iframe");
+    f.src = tab[3];
+    f.title = tab[2];
+    pages.appendChild(f);
+    frames[tab[0]] = f;
+  }
+  for (const k in frames) frames[k].hidden = k !== tab[0];
+  [...tabs.children].forEach(b => b.dataset.id === tab[0] ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  history.replaceState(null, "", "#" + tab[0]);
+}
+
+TABS.forEach(([id, icon, label]) => {
+  const b = document.createElement("button");
+  b.dataset.id = id;
+  b.innerHTML = `<span>${icon}</span>${label}`;
+  b.addEventListener("click", () => open(id));
+  tabs.appendChild(b);
+});
+open(location.hash.slice(1) || "staff");
+</script>
+</body>
+</html>
