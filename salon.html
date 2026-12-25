@@ -31,21 +31,33 @@ const TABS = [
   ["staff",   "✂️", "Staff",   "index.html?staff=1"],
   ["income",  "💵", "Income",  "income.html"],
   ["expense", "🧾", "Expense", "expense.html"],
+  ["tax",     "📊", "Tax",     "expense.html"],
 ];
 const pages = document.getElementById("pages"), tabs = document.getElementById("tabs");
 const frames = {};
+let current = "";
+
+function showView() {
+  const f = frames["expense.html"];
+  if (f && (current === "expense" || current === "tax")) f.contentWindow.show?.(current === "tax");
+}
 
 // Mỗi trang chỉ tải khi bấm lần đầu, sau đó giữ nguyên (không phải nhập lại mật khẩu)
 function open(id) {
   const tab = TABS.find(t => t[0] === id) || TABS[1];
-  if (!frames[tab[0]]) {
+  // Expense và Tax dùng chung một trang expense.html
+  const src = tab[3];
+  if (!frames[src]) {
     const f = document.createElement("iframe");
-    f.src = tab[3];
+    f.addEventListener("load", showView);
+    f.src = src;
     f.title = tab[2];
     pages.appendChild(f);
-    frames[tab[0]] = f;
+    frames[src] = f;
   }
-  for (const k in frames) frames[k].hidden = k !== tab[0];
+  current = tab[0];
+  for (const k in frames) frames[k].hidden = k !== src;
+  showView();
   [...tabs.children].forEach(b => b.dataset.id === tab[0] ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   history.replaceState(null, "", "#" + tab[0]);
 }
