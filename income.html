@@ -78,7 +78,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", 
 let pin = "", rows = [];
 
 const now = new Date();
-for (let y = now.getFullYear(); y >= now.getFullYear() - 3; y--) $("year").add(new Option(y, y));
+for (let y = now.getFullYear() + 15; y >= now.getFullYear() - 3; y--) $("year").add(new Option(y, y));
+$("year").value = now.getFullYear();
 $("month").add(new Option("All months", ""));
 for (let m = 1; m <= 12; m++) $("month").add(new Option("Month " + m, String(m).padStart(2, "0")));
 $("month").value = String(now.getMonth() + 1).padStart(2, "0");

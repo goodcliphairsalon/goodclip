@@ -93,7 +93,8 @@ const isIncome = r => r.category.startsWith("INCOME:") || r.category.startsWith(
 
 let pin = "", expenses = [], bookings = [];
 const year0 = new Date().getFullYear();
-for (let y = year0; y >= year0 - 3; y--) $("year").add(new Option(y, y));
+for (let y = year0 + 15; y >= year0 - 3; y--) $("year").add(new Option(y, y));
+$("year").value = year0;
 $("date").value = new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 
 const api = body => fetch(SCRIPT_URL, {
