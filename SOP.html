@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GoodClip – Hướng dẫn sử dụng</title>
+<style>
+  body{font-family:"Segoe UI",-apple-system,sans-serif;max-width:760px;margin:0 auto;padding:20px;color:#222;line-height:1.5}
+  h1{color:#1C3D35;font-size:1.45rem;margin-bottom:4px}
+  h2{color:#fff;background:#1C3D35;font-size:1.05rem;padding:7px 12px;border-radius:6px;margin-top:24px}
+  h3{color:#1C3D35;font-size:1rem;margin:16px 0 4px}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:#eef3f1}
+  li{margin-bottom:3px}
+  ul.check{list-style:none;padding-left:0}
+  ul.check li::before{content:"☐  "}
+  .note{background:#fff8e1;border-left:4px solid #f0b400;padding:8px 12px}
+  button{padding:10px 18px;font-weight:700;background:#1C3D35;color:#fff;border:0;border-radius:8px;cursor:pointer}
+  @media print{button{display:none}h2,h3{break-after:avoid}tr,li{break-inside:avoid}h2{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<button onclick="window.print()">In / Lưu PDF</button>
+<h1>Good Clip Hair Salon – Hướng dẫn sử dụng app</h1>
+<p>Cập nhật 26/12/2026<br>App của tiệm: <b>goodcliphair.com/salon.html</b><br>Trang khách đặt lịch: <b>goodcliphair.com</b></p>
+
+<h2>Tóm tắt mỗi ngày (in ra dán ở tiệm)</h2>
+<h3>Mở tiệm</h3>
+<ul class="check"><li>Xem lịch hôm nay trên Google Calendar</li></ul>
+<h3>Mỗi khách</h3>
+<ul class="check">
+  <li>Làm xong → <b>Done</b></li>
+  <li><b>Create Invoice</b> → nhận tiền</li>
+  <li>Chọn Card / Zelle / Cash, nhập tip → <b>Save payment &amp; tip</b></li>
+  <li>Khách không đến → <b>No-Show</b></li>
+  <li>Khách walk-in → tab Income → <b>Add walk-in</b></li>
+</ul>
+<h3>Đóng tiệm</h3>
+<ul class="check">
+  <li>Income: tick <b>Not entered only</b>, nhập cho đủ</li>
+  <li>Nhập chi phí trong ngày ở Expense</li>
+  <li>Đóng hẳn app</li>
+</ul>
+<h3>Mỗi tuần / mỗi tháng</h3>
+<ul class="check">
+  <li>Tuần: CRM → <b>Due</b> và <b>Lapsed</b>, nhắn mời khách</li>
+  <li>Tháng: xem tổng ở Tax; sao lưu Google Sheet (File → Make a copy)</li>
+</ul>
+
+<h2>1. Mở app và đăng nhập</h2>
+<ol>
+  <li>Cài lần đầu trên iPhone: mở địa chỉ app bằng Safari → <b>Share</b> → <b>Add to Home Screen</b>.</li>
+  <li>Mở app, nhập <b>Owner PIN</b> ở tab Staff. Các tab khác mở luôn.</li>
+</ol>
+<table>
+  <tr><th>Tab</th><th>Dùng để</th></tr>
+  <tr><td>📅 Booking</td><td>Xem trang đặt lịch như khách thấy</td></tr>
+  <tr><td>✂️ Staff</td><td>Đặt lịch giúp khách gọi hoặc nhắn tin</td></tr>
+  <tr><td>💵 Income</td><td>Tiền dịch vụ, tip, walk-in</td></tr>
+  <tr><td>🧾 Expense</td><td>Chi phí tiệm và cá nhân</td></tr>
+  <tr><td>📊 Tax</td><td>Bảng tổng hợp khai thuế</td></tr>
+  <tr><td>👥 CRM</td><td>Khách hàng, nhắc lịch, thống kê</td></tr>
+</table>
+
+<h2>2. Đặt lịch cho khách (tab Staff)</h2>
+<ol>
+  <li>Chọn dịch vụ → <b>Continue</b>.</li>
+  <li>Gõ tên hoặc số điện thoại, chọn khách cũ trong gợi ý; khách mới thì nhập đầy đủ → <b>Continue</b>.</li>
+  <li>Chọn ngày, giờ (kể cả Chủ nhật, 6:00 sáng – 12:00 đêm) → <b>Continue</b>.</li>
+  <li>Kiểm tra → <b>Confirm Booking</b>.</li>
+  <li>Cần nhắn xác nhận: bấm <b>Text customer</b>.</li>
+</ol>
+
+<h2>3. Xử lý lịch hẹn</h2>
+<p>Mở link trong email hoặc trong sự kiện Google Calendar của lịch đó.</p>
+<table>
+  <tr><th>Tình huống</th><th>Bấm</th><th>Kết quả</th></tr>
+  <tr><td>Làm xong</td><td><b>Done</b></td><td>Hiện hóa đơn</td></tr>
+  <tr><td>Khách không đến</td><td><b>No-Show</b></td><td>Mở lại giờ</td></tr>
+  <tr><td>Khách hủy</td><td><b>Cancel</b></td><td>Mở lại giờ</td></tr>
+  <tr><td>Tiệm từ chối</td><td><b>Decline</b></td><td>Mở lại giờ</td></tr>
+  <tr><td>Đổi ngày giờ</td><td><b>Reschedule</b></td><td>Chọn giờ mới</td></tr>
+</table>
+
+<h2>4. Tính tiền</h2>
+<ol>
+  <li>Sau khi <b>Done</b>: kiểm tra dịch vụ, giá. Thêm dịch vụ trong danh sách hoặc <b>Other</b>; bỏ bằng <b>×</b>.</li>
+  <li>Khách đồng ý → <b>Create Invoice</b>.</li>
+  <li>Cần gửi: <b>Text invoice</b> hoặc <b>Email invoice</b>.</li>
+  <li>Khách trả → <b>Card / Zelle / Cash</b> → tip → <b>Save payment &amp; tip</b>.</li>
+</ol>
+
+<h2>5. Thu nhập (tab Income)</h2>
+<h3>Nhập tiền cho lịch cũ</h3>
+<ol>
+  <li>Chọn năm, tháng, tick <b>Not entered only</b>.</li>
+  <li>Nhập tiền, tip, hình thức trả → <b>Save</b>. Chưa Save thì chưa tính vào tổng.</li>
+</ol>
+<h3>Khách walk-in</h3>
+<ol>
+  <li><b>Add walk-in</b> → tìm khách cũ ở ô 🔍, hoặc nhập tên và số điện thoại.</li>
+  <li>Chọn ngày, dịch vụ, tiền, tip, hình thức trả → <b>Save walk-in</b>.</li>
+</ol>
+
+<h2>6. Chi phí và thuế</h2>
+<ol>
+  <li>Expense: chọn <b>Salon</b> hoặc <b>Personal</b>, mục, ngày, số tiền → <b>Add</b>.</li>
+  <li>Tax: chọn năm, xem cảnh báo đỏ (lịch chưa nhập tiền).</li>
+  <li><b>Download CSV</b> hoặc <b>Print / Save PDF</b> gửi người khai thuế.</li>
+</ol>
+<p class="note">Đây là bảng tổng hợp, không phải tờ khai thuế. Không nhập SSN hay số tài khoản ngân hàng. Giữ hóa đơn gốc.</p>
+
+<h2>7. Khách hàng (tab CRM)</h2>
+<h3>Lọc và tìm</h3>
+<ul>
+  <li>Bấm nút loại khách: All, VIP, Regular, Occasional, Lapsed, Inactive, New, BLOCKED (số trong ngoặc là số khách).</li>
+  <li><b>🔔 Due</b>: đến hạn trong 7 ngày tới hoặc trễ không quá 90 ngày.</li>
+  <li>Ô tìm kiếm: theo tên hoặc số điện thoại.</li>
+</ul>
+<h3>Nhắn khách</h3>
+<ol>
+  <li>Bấm <b>🔔 Remind</b> (nhắc lịch) hoặc <b>💌 Invite back</b> (hỏi thăm khách Lapsed, Inactive).</li>
+  <li>Đọc lại tin, rồi tự bấm gửi. App không tự gửi.</li>
+  <li>Gửi vài khách mỗi ngày. Khách yêu cầu ngừng nhắn thì không nhắn nữa.</li>
+</ol>
+<h3>Ý nghĩa loại khách</h3>
+<table>
+  <tr><th>Loại</th><th>Điều kiện</th></tr>
+  <tr><td>VIP</td><td>Từ 8 lần, lần cuối trong 45 ngày</td></tr>
+  <tr><td>Regular</td><td>Từ 3 lần, lần cuối trong 60 ngày</td></tr>
+  <tr><td>Occasional</td><td>Lần cuối trong 90 ngày</td></tr>
+  <tr><td>Lapsed (Đã lâu chưa ghé)</td><td>Lần cuối 91–180 ngày trước</td></tr>
+  <tr><td>Inactive</td><td>Trên 180 ngày</td></tr>
+</table>
+<p class="note">Loại khách được tính lúc hồ sơ khách cập nhật lần cuối, <b>không tự đổi theo ngày</b>. Muốn tìm khách lâu chưa quay lại, dùng thêm nút <b>Due</b> và xem ngày "last" của khách.</p>
+<h3>Thống kê</h3>
+<p><b>Visits &amp; months</b> và bảng khách theo thứ trong tuần. <b>Unblock</b> để mở lại cho khách bị chặn.</p>
+
+<h2>8. Ngày tiệm nghỉ</h2>
+<p>Trên Google Calendar của tiệm, tạo sự kiện <b>cả ngày</b> tên <b>Closed</b> hoặc <b>Nghỉ</b>.</p>
+
+<h2>9. Khi gặp lỗi</h2>
+<table>
+  <tr><th>Hiện tượng</th><th>Cách xử lý</th></tr>
+  <tr><td>Chưa thấy tính năng mới</td><td>Đóng hẳn app, đợi vài phút, mở lại</td></tr>
+  <tr><td>Sai PIN</td><td>Nhập Owner PIN (PIN nhân viên cũ không còn dùng)</td></tr>
+  <tr><td>Không chọn được giờ</td><td>Giờ đã có khách hoặc ngày tiệm nghỉ</td></tr>
+  <tr><td>Trang báo 404</td><td>Kiểm tra địa chỉ, viết thường: salon.html</td></tr>
+  <tr><td>Connection error</td><td>Kiểm tra mạng; xem danh sách trước khi Save lại để khỏi nhập trùng</td></tr>
+  <tr><td>Xóa dữ liệu thử</td><td>Chỉ xóa dòng thử trong sheet Bookings. <b>Không xóa lịch thật</b>, vì CRM sẽ xóa khách theo</td></tr>
+</table>
+<p class="note">Không đưa Owner PIN cho người khác: PIN mở được thu nhập, chi phí, thuế và danh sách khách.</p>
+</body>
+</html>
