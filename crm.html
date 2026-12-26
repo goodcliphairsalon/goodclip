@@ -110,6 +110,8 @@ const DAY = 86400000;
 let dueOnly = false;
 let type = "";   // loại khách đang lọc, "" = tất cả
 const TYPES = ["VIP", "Regular", "Occasional", "At Risk", "Inactive", "New", "BLOCKED"];
+// Tên hiển thị thân thiện; giá trị trong sheet giữ nguyên
+const label = s => s === "At Risk" ? "Lapsed (Đã lâu chưa ghé)" : s;
 
 // Ngày dự kiến quay lại = lần đến gần nhất + khoảng cách trung bình
 function nextVisit(c) {
@@ -142,14 +144,14 @@ function draw() {
   $("due").className = dueOnly ? "primary" : "";
   $("types").innerHTML = [""].concat(TYPES).map(t => {
     const n = customers.filter(c => !t || c.status === t).length;
-    return `<button data-type="${t}" class="${t === type ? "primary" : ""}" style="font-size:.82rem;padding:7px 10px">${t || "All"} (${n})</button>`;
+    return `<button data-type="${t}" class="${t === type ? "primary" : ""}" style="font-size:.82rem;padding:7px 10px">${label(t) || "All"} (${n})</button>`;
   }).join("");
   if (type) found = found.filter(c => c.status === type);
   if (dueOnly) found = found.filter(isDue).sort((a, b) => b.next.days - a.next.days);
   $("list").innerHTML = found.slice(0, 100).map(c => {
     const phone = String(c.phone || "").replace(/\D/g, "");
     return `<div class="box">
-      <b>${esc(c.name)}</b> <span class="muted">${esc(c.status)}</span>
+      <b>${esc(c.name)}</b> <span class="muted">${esc(label(c.status))}</span>
       <div><a href="tel:${phone}">📞 ${esc(phone)}</a> &nbsp; <a href="sms:${phone}">📱 Text</a> ${c.status === "BLOCKED" ? "" : `&nbsp; <a href="sms:${phone}?&body=${encodeURIComponent(reminder(c))}" target="_top">${c.status === "At Risk" || c.status === "Inactive" ? "💌 Invite back" : "🔔 Remind"}</a>`}</div>
       ${c.next ? `<div style="font-size:.85rem;color:${isDue(c) ? "#c62828" : "#1C3D35"}">${c.next.booked ? "✅ Booked" : "📅 Next visit ~"} ${fmt(c.next.date)}${isDue(c) && c.next.days < 0 ? ` (${-c.next.days} days late)` : ""}</div>` : ""}
       <div class="muted">${Number(c.totalVisits) || 0} visits · $${Number(c.totalSpent) || 0} · last ${esc(c.lastVisit || "—")}</div>
