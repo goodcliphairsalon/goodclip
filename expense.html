@@ -114,7 +114,9 @@ async function load() {
   $("msg").textContent = "Loading…";
   try {
     const [e, i] = await Promise.all([api({ action: "expList" }), api({ action: "incomeList" })]);
-    expenses = e.list; bookings = i.list;
+    expenses = e.list;
+    // Kỳ đã nhập tổng: lấy số tổng thay cho từng khách
+    bookings = i.list.filter(r => !r.covered).concat((i.totals || []).filter(t => !t.ignored));
     $("msg").textContent = "";
     $("login").hidden = true;
     $("app").hidden = false;

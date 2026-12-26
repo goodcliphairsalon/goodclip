@@ -64,6 +64,21 @@
       <button class="primary">Save walk-in</button>
     </div>
   </form>
+  <button id="showTot" class="primary" style="width:100%;margin-bottom:12px">＋ Enter total (day / month)</button>
+  <form id="tot" class="item" hidden>
+    <b>Total for a day or a month</b>
+    <div class="muted">Enter the whole income for that period. It replaces the per-customer amounts, so nothing is counted twice.</div>
+    <div class="fields">
+      <label>Type<select id="t-type"><option value="day">By day</option><option value="month">By month</option></select></label>
+      <label>Date<input id="t-date" type="date" required></label>
+      <label>Total services $<input id="t-amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+      <label>Total tip $<input id="t-tip" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>
+      <label>Paid by<select id="t-method"><option>Mixed</option><option>Card</option><option>Zelle</option><option>Cash</option></select></label>
+      <label>Note<input id="t-note"></label>
+      <button class="primary">Save total</button>
+    </div>
+  </form>
+  <div id="totals"></div>
   <div class="cards" id="cards"></div>
   <table>
     <thead><tr><th>Month</th><th>Services</th><th>Tip</th><th>Total</th><th>Missing</th></tr></thead>
@@ -77,7 +92,7 @@ const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxXIb8DcV8BO_COFSWDQ
 const $ = id => document.getElementById(id);
 const money = n => "$" + (Number(n) || 0).toFixed(2);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
-let pin = "", rows = [];
+let pin = "", rows = [], totals = [];
 
 const now = new Date();
 for (let y = now.getFullYear() + 15; y >= now.getFullYear() - 3; y--) $("year").add(new Option(y, y));
@@ -99,6 +114,7 @@ async function load() {
     const d = await api({ action: "incomeList", pin, year: $("year").value });
     if (!d.success) { $("msg").textContent = d.message || "Could not load."; return; }
     rows = d.list.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    totals = d.totals || [];
     $("msg").textContent = "";
     $("login").hidden = true;
     $("app").hidden = false;
@@ -112,7 +128,7 @@ async function load() {
 const inMonth = () => rows.filter(r => !$("month").value || r.date.slice(5, 7) === $("month").value);
 
 function renderTotals() {
-  const sel = inMonth();
+  const sel = effective().filter(r => !$("month").value || r.date.slice(5, 7) === $("month").value);
   const sum = (list, f) => list.reduce((t, r) => t + f(r), 0);
   const cards = [
     ["Total received", money(sum(sel, r => r.amount + r.tip))],
@@ -122,9 +138,9 @@ function renderTotals() {
   ];
   $("cards").innerHTML = cards.map(c => `<div class="card"><b>${c[1]}</b><span>${c[0]}</span></div>`).join("");
 
-  const months = [...new Set(rows.map(r => r.date.slice(0, 7)))].sort().reverse();
+  const months = [...new Set(effective().map(r => r.date.slice(0, 7)))].sort().reverse();
   $("months").innerHTML = months.map(m => {
-    const l = rows.filter(r => r.date.startsWith(m));
+    const l = effective().filter(r => r.date.startsWith(m));
     return `<tr><td>${m}</td><td>${money(sum(l, r => r.amount))}</td><td>${money(sum(l, r => r.tip))}</td>` +
       `<td><b>${money(sum(l, r => r.amount + r.tip))}</b></td><td>${l.filter(r => !r.amount).length}</td></tr>`;
   }).join("");
@@ -132,7 +148,8 @@ function renderTotals() {
 
 function render() {
   renderTotals();
-  const sel = inMonth().filter(r => !$("missing").checked || !r.amount);
+  drawTotalList();
+  const sel = inMonth().filter(r => !r.covered && (!$("missing").checked || !r.amount));
   $("list").innerHTML = sel.map(r => `
     <div class="item ${r.amount ? "saved" : ""}" data-id="${esc(r.id)}">
       <b>${esc(r.name)}</b> <span class="muted">${r.date} ${r.time}</span>
@@ -274,6 +291,66 @@ if (sessionStorage.getItem("gcPin")) { pin = sessionStorage.getItem("gcPin"); lo
 $("year").addEventListener("change", load);
 $("month").addEventListener("change", render);
 $("missing").addEventListener("change", render);
+
+// ── Tổng theo ngày / tháng ──
+// Số dùng để cộng: khách chưa nằm trong kỳ đã nhập tổng + các số tổng
+const effective = () => rows.filter(r => !r.covered).concat(totals.filter(t => !t.ignored));
+
+function drawTotalList() {
+  $("totals").innerHTML = totals.filter(t => !$("month").value || t.date.slice(5, 7) === $("month").value)
+    .sort((a, b) => b.date.localeCompare(a.date)).map(t => `
+    <div class="item saved" style="display:flex;justify-content:space-between;gap:8px">
+      <div><b>${t.date.length === 7 ? "Month" : "Day"} total ${t.date}</b>
+        <div class="muted">${money(t.amount)} + tip ${money(t.tip)} · ${esc(t.method)}${t.note ? " · " + esc(t.note) : ""}${t.ignored ? " · not counted (month total exists)" : ""}</div></div>
+      <button data-period="${t.date}" style="font-size:.8rem;padding:4px 10px">Delete</button>
+    </div>`).join("");
+}
+
+function setTotalType() {
+  const month = $("t-type").value === "month";
+  $("t-date").type = month ? "month" : "date";
+  $("t-date").max = todayStr().slice(0, month ? 7 : 10);
+  $("t-date").value = $("t-date").max;
+}
+$("t-type").addEventListener("change", setTotalType);
+$("showTot").addEventListener("click", () => { $("tot").hidden = !$("tot").hidden; setTotalType(); });
+
+$("tot").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = e.submitter;
+  const period = $("t-date").value;
+  if (!/^\d{4}-\d{2}(-\d{2})?$/.test(period)) { alert("Choose the date."); return; }
+  // Cảnh báo nếu số tổng sẽ thay cho số đã nhập
+  const had = rows.filter(r => r.date.startsWith(period) && r.amount);
+  const replace = totals.some(t => t.date === period);
+  if ((had.length || replace) && !confirm(
+    (replace ? "This replaces the total already saved for " + period + ". " : "") +
+    (had.length ? had.length + " entries (" + money(had.reduce((s, r) => s + r.amount + r.tip, 0)) + ") in " + period + " will be replaced by this total. " : "") +
+    "Continue?")) return;
+  btn.disabled = true;
+  try {
+    const d = await api({ action: "totalSave", pin, period, amount: $("t-amount").value,
+      tip: $("t-tip").value, method: $("t-method").value, note: $("t-note").value });
+    if (!d.success) throw new Error(d.message || "Could not save.");
+    $("tot").reset();
+    $("tot").hidden = true;
+    if (period.slice(0, 4) !== $("year").value) alert("Saved in " + period.slice(0, 4) + ".");
+    await load();
+  } catch (err) {
+    alert(err.message || "Connection error.");
+  }
+  btn.disabled = false;
+});
+
+$("totals").addEventListener("click", async e => {
+  const period = e.target.dataset.period;
+  if (!period || !confirm("Delete the total for " + period + "?")) return;
+  try {
+    const d = await api({ action: "totalDelete", pin, period });
+    if (!d.success) throw new Error(d.message);
+    await load();
+  } catch (err) { alert(err.message || "Connection error."); }
+});
 </script>
 </body>
 </html>
