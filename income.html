@@ -60,7 +60,8 @@
     <div class="fields">
       <label>Amount $<input id="a-amount" type="number" inputmode="decimal" min="0" step="0.01" required></label>
       <label>Tip $<input id="a-tip" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>
-      <label>Paid by<select id="a-method" required><option value="">Choose…</option><option>Card</option><option>Zelle</option><option>Cash</option></select></label>
+      <label>Service paid by<select id="a-method" required><option value="">Choose…</option><option>Card</option><option>Zelle</option><option>Apple Cash</option><option>Cash</option></select></label>
+      <label>Tip paid by<select id="a-tipm"><option value="">Same as service</option><option>Card</option><option>Zelle</option><option>Apple Cash</option><option>Cash</option></select></label>
       <button class="primary">Save walk-in</button>
     </div>
   </form>
@@ -71,15 +72,15 @@
     <div class="fields">
       <label>Type<select id="t-type"><option value="day">By day</option><option value="month">By month</option></select></label>
       <label>Date<input id="t-date" type="date" required></label>
-      <label>Total services $<input id="t-amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
-      <label>Total tip $<input id="t-tip" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>
-      <label>Paid by<select id="t-method"><option>Mixed</option><option>Card</option><option>Zelle</option><option>Cash</option></select></label>
+      <div class="muted" style="grid-column:1/-1">Fill only the payment types you received.</div>
+      <div id="t-grid" style="grid-column:1/-1;display:grid;grid-template-columns:90px 1fr 1fr;gap:6px;align-items:center"></div>
       <label>Note<input id="t-note"></label>
       <button class="primary">Save total</button>
     </div>
   </form>
   <div id="totals"></div>
   <div class="cards" id="cards"></div>
+  <div style="overflow-x:auto"><table id="days"></table></div>
   <table>
     <thead><tr><th>Month</th><th>Services</th><th>Tip</th><th>Total</th><th>Missing</th></tr></thead>
     <tbody id="months"></tbody>
@@ -93,6 +94,12 @@ const $ = id => document.getElementById(id);
 const money = n => "$" + (Number(n) || 0).toFixed(2);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 let pin = "", rows = [], totals = [];
+const METHODS = ["Card", "Zelle", "Apple Cash", "Cash"];
+// Tiền theo hình thức trả: s = dịch vụ, t = tip
+const parts = r => r.split || { s: { [r.method]: r.amount }, t: { [r.tipMethod || r.method]: r.tip } };
+const byMethod = (list, m) => list.reduce((t, r) => t + (parts(r).s[m] || 0) + (parts(r).t[m] || 0), 0);
+$("t-grid").innerHTML = `<span></span><span class="muted">Services $</span><span class="muted">Tip $</span>` + METHODS.map((m, i) =>
+  `<span>${m}</span>` + ["s", "t"].map(k => `<input id="t-${k}${i}" type="number" inputmode="decimal" min="0" step="0.01" aria-label="${m} ${k === "s" ? "services" : "tip"}" style="width:100%">`).join("")).join("");
 
 const now = new Date();
 for (let y = now.getFullYear() + 15; y >= now.getFullYear() - 3; y--) $("year").add(new Option(y, y));
@@ -133,7 +140,7 @@ function renderTotals() {
   const cards = [
     ["Total received", money(sum(sel, r => r.amount + r.tip))],
     ["Tips", money(sum(sel, r => r.tip))],
-    ...["Card", "Zelle", "Cash"].map(m => [m, money(sum(sel.filter(r => r.method === m), r => r.amount + r.tip))]),
+    ...METHODS.map(m => [m, money(byMethod(sel, m))]),
     ["Not entered", sel.filter(r => !r.amount).length],
   ];
   $("cards").innerHTML = cards.map(c => `<div class="card"><b>${c[1]}</b><span>${c[0]}</span></div>`).join("");
@@ -146,8 +153,20 @@ function renderTotals() {
   }).join("");
 }
 
+// Mỗi ngày: liệt kê đủ các hình thức trả
+function drawDays() {
+  const sel = effective().filter(r => (r.amount || r.tip) && (!$("month").value || r.date.slice(5, 7) === $("month").value));
+  const days = [...new Set(sel.map(r => r.date))].sort().reverse();
+  $("days").innerHTML = !days.length ? "" : `<tr><th>Day</th>${METHODS.map(m => `<th>${m}</th>`).join("")}<th>Total</th></tr>` + days.map(d => {
+    const l = sel.filter(r => r.date === d);
+    return `<tr><td style="white-space:nowrap">${d.length === 7 ? d : d.slice(5)}</td>${METHODS.map(m => `<td>${byMethod(l, m) ? money(byMethod(l, m)) : "-"}</td>`).join("")}` +
+      `<td><b>${money(l.reduce((t, r) => t + r.amount + r.tip, 0))}</b></td></tr>`;
+  }).join("");
+}
+
 function render() {
   renderTotals();
+  drawDays();
   drawTotalList();
   const sel = inMonth().filter(r => !r.covered && (!$("missing").checked || !r.amount));
   $("list").innerHTML = sel.map(r => `
@@ -157,9 +176,13 @@ function render() {
       <div class="fields">
         <label>Amount $<input class="amount" type="number" inputmode="decimal" min="0" step="0.01" value="${r.amount || r.price || ""}"></label>
         <label>Tip $<input class="tip" type="number" inputmode="decimal" min="0" step="0.01" value="${r.tip || ""}" placeholder="0"></label>
-        <label>Paid by<select class="method">
+        <label>Service paid by<select class="method">
           <option value="">Choose…</option>
-          ${["Card", "Zelle", "Cash"].map(m => `<option ${r.method === m ? "selected" : ""}>${m}</option>`).join("")}
+          ${METHODS.map(m => `<option ${r.method === m ? "selected" : ""}>${m}</option>`).join("")}
+        </select></label>
+        <label>Tip paid by<select class="tipm">
+          <option value="">Same as service</option>
+          ${METHODS.map(m => `<option ${r.tipMethod === m && r.tipMethod !== r.method ? "selected" : ""}>${m}</option>`).join("")}
         </select></label>
         <button class="primary save">${r.amount ? "✓ Saved — update" : "Save"}</button>
       </div>
@@ -174,15 +197,16 @@ $("list").addEventListener("click", async e => {
   const amount = Number(item.querySelector(".amount").value);
   const tip    = Number(item.querySelector(".tip").value) || 0;
   const method = item.querySelector(".method").value;
-  if (!(amount > 0) || !method) { alert("Enter the amount and choose Card, Zelle or Cash."); return; }
+  const tipMethod = item.querySelector(".tipm").value || method;
+  if (!(amount > 0) || !method) { alert("Enter the amount and choose how it was paid."); return; }
   btn.disabled = true; btn.textContent = "Saving…";
   try {
-    const d = await api({ action: "incomeSave", pin, bookingId: row.id, amount, tip, method });
+    const d = await api({ action: "incomeSave", pin, bookingId: row.id, amount, tip, method, tipMethod });
     if (!d.success) throw new Error(d.message);
-    Object.assign(row, { amount: d.amount, tip: d.tip, method: d.method });
+    Object.assign(row, { amount: d.amount, tip: d.tip, method: d.method, tipMethod: d.tipMethod });
     item.classList.add("saved");
     btn.textContent = "✓ Saved — update";
-    renderTotals();   // không vẽ lại danh sách để giữ số đang nhập ở dòng khác
+    renderTotals(); drawDays();   // không vẽ lại danh sách để giữ số đang nhập ở dòng khác
   } catch (err) {
     alert(err.message || "Connection error.");
     btn.textContent = "Save";
@@ -267,7 +291,7 @@ $("add").addEventListener("submit", async e => {
     const d = await api({
       action: "incomeAdd", pin, date: $("a-date").value, name: $("a-name").value,
       phone: $("a-phone").value, services: [...picked].map(k => SERVICES[k][0]).join(", "),
-      amount: $("a-amount").value, tip: $("a-tip").value, method: $("a-method").value,
+      amount: $("a-amount").value, tip: $("a-tip").value, method: $("a-method").value, tipMethod: $("a-tipm").value,
     });
     if (!d.success) throw new Error(d.message || "Could not save.");
     if (d.row.date.slice(0, 4) === $("year").value) rows.unshift(d.row);
@@ -319,6 +343,9 @@ $("tot").addEventListener("submit", async e => {
   e.preventDefault();
   const btn = e.submitter;
   const period = $("t-date").value;
+  const split = { s: {}, t: {} };
+  METHODS.forEach((m, i) => ["s", "t"].forEach(k => { const v = Number($(`t-${k}${i}`).value); if (v > 0) split[k][m] = v; }));
+  if (!Object.keys(split.s).length) { alert("Enter the service amount for at least one payment type."); return; }
   if (!/^\d{4}-\d{2}(-\d{2})?$/.test(period)) { alert("Choose the date."); return; }
   // Cảnh báo nếu số tổng sẽ thay cho số đã nhập
   const had = rows.filter(r => r.date.startsWith(period) && r.amount);
@@ -329,8 +356,8 @@ $("tot").addEventListener("submit", async e => {
     "Continue?")) return;
   btn.disabled = true;
   try {
-    const d = await api({ action: "totalSave", pin, period, amount: $("t-amount").value,
-      tip: $("t-tip").value, method: $("t-method").value, note: $("t-note").value });
+    const d = await api({ action: "totalSave", pin, period, split: JSON.stringify(split),
+      note: $("t-note").value });
     if (!d.success) throw new Error(d.message || "Could not save.");
     $("tot").reset();
     $("tot").hidden = true;
