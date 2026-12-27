@@ -110,6 +110,7 @@ const DAY = 86400000;
 let dueOnly = false;
 let type = "";   // loại khách đang lọc, "" = tất cả
 let editing = "";  // khách đang mở ô ⭐
+let page = 0;      // trang danh sách, 100 khách/trang
 const TYPES = ["VIP", "Regular", "Occasional", "At Risk", "Inactive", "New", "BLOCKED"];
 // Tên hiển thị thân thiện; giá trị trong sheet giữ nguyên
 const label = s => s === "At Risk" ? "Lapsed (Đã lâu chưa ghé)" : s;
@@ -151,7 +152,9 @@ function draw() {
   }).join("");
   if (type) found = found.filter(c => c.status === type);
   if (dueOnly) found = found.filter(isDue).sort((a, b) => b.next.days - a.next.days);
-  $("list").innerHTML = found.slice(0, 100).map(c => {
+  const pages = Math.max(1, Math.ceil(found.length / 100));
+  page = Math.min(page, pages - 1);
+  $("list").innerHTML = found.slice(page * 100, (page + 1) * 100).map(c => {
     const phone = String(c.phone || "").replace(/\D/g, "");
     return `<div class="box">
       <b>${esc(c.name)}</b> <span class="muted">${esc(label(c.status))}</span> <button ${c.phone ? "" : "hidden "}data-hist="${esc(c.phone)}" title="Visits per year" aria-label="Visits per year" style="float:right;padding:4px 9px">⭐</button>
@@ -163,19 +166,21 @@ function draw() {
       <div class="muted">${esc(c.services)}</div>
       ${c.status === "BLOCKED" ? `<button data-phone="${esc(c.phone)}">✅ Unblock</button>` : ""}
     </div>`;
-  }).join("") + (found.length > 100 ? `<p class="muted">Showing 100 of ${found.length}. Search to narrow.</p>` : "")
+  }).join("") + (pages > 1 ? `<div class="bar" style="justify-content:center;align-items:center;margin-top:8px"><button data-page="-1" ${page ? "" : "disabled"}>← Previous</button><span class="muted">${page * 100 + 1}–${Math.min(found.length, (page + 1) * 100)} of ${found.length}</span><button data-page="1" ${page < pages - 1 ? "" : "disabled"}>Next →</button></div>` : "")
     || `<p class="muted">No customers found.</p>`;
 }
 
 $("login").addEventListener("submit", e => { e.preventDefault(); pin = $("pin").value; load(); });
 $("reload").addEventListener("click", load);
-$("q").addEventListener("input", draw);
-$("due").addEventListener("click", () => { dueOnly = !dueOnly; draw(); });
+$("q").addEventListener("input", () => { page = 0; draw(); });
+$("due").addEventListener("click", () => { dueOnly = !dueOnly; page = 0; draw(); });
 $("types").addEventListener("click", e => {
   const b = e.target.closest("button");
-  if (b) { type = b.dataset.type; draw(); }
+  if (b) { type = b.dataset.type; page = 0; draw(); }
 });
 $("list").addEventListener("click", async e => {
+  const step = Number(e.target.dataset?.page);
+  if (step) { page += step; editing = ""; draw(); $("types").scrollIntoView(); return; }
   const hist = e.target.dataset?.hist;
   if (hist !== undefined) { editing = editing === hist ? "" : hist; draw(); return; }
   const phone = e.target.tagName === "BUTTON" ? e.target.dataset.phone : "";
