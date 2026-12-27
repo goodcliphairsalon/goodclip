@@ -109,6 +109,7 @@ async function stats() {
 const DAY = 86400000;
 let dueOnly = false;
 let type = "";   // loại khách đang lọc, "" = tất cả
+let editing = "";  // khách đang mở ô ⭐
 const TYPES = ["VIP", "Regular", "Occasional", "At Risk", "Inactive", "New", "BLOCKED"];
 // Tên hiển thị thân thiện; giá trị trong sheet giữ nguyên
 const label = s => s === "At Risk" ? "Lapsed (Đã lâu chưa ghé)" : s;
@@ -119,7 +120,9 @@ function nextVisit(c) {
   if (isNaN(last)) return null;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const booked = last > today;   // đã có lịch hẹn sắp tới
-  const date = booked ? last : new Date(last.getTime() + (c.avgDays ? Math.max(14, c.avgDays) : 30) * DAY);
+  // Chưa đủ lịch sử trong app thì dùng số lần/năm đã nhập
+  const gap = c.perYear && (Number(c.totalVisits) || 0) < 3 ? Math.round(365 / c.perYear) : c.avgDays;
+  const date = booked ? last : new Date(last.getTime() + (gap ? Math.max(14, gap) : 30) * DAY);
   return { date, booked, days: Math.round((date - today) / DAY) };
 }
 // Đến hạn: trong 7 ngày tới hoặc trễ không quá 90 ngày
@@ -151,7 +154,9 @@ function draw() {
   $("list").innerHTML = found.slice(0, 100).map(c => {
     const phone = String(c.phone || "").replace(/\D/g, "");
     return `<div class="box">
-      <b>${esc(c.name)}</b> <span class="muted">${esc(label(c.status))}</span>
+      <b>${esc(c.name)}</b> <span class="muted">${esc(label(c.status))}</span> <button data-hist="${esc(c.phone)}" title="Visits per year" aria-label="Visits per year" style="float:right;padding:4px 9px">⭐</button>
+      ${c.since || c.perYear ? `<div style="font-size:.85rem;color:#8a6d00">⭐ ${c.since ? `Since ${c.since} (${new Date().getFullYear() - c.since} yrs)` : ""}${c.since && c.perYear ? " · " : ""}${c.perYear ? `~${c.perYear} visits/year` : ""}</div>` : ""}
+      ${editing === c.phone ? `<form class="bar hist" data-phone="${esc(c.phone)}" style="margin:8px 0"><input name="since" type="number" inputmode="numeric" min="1970" max="${new Date().getFullYear()}" placeholder="Customer since (year)" value="${c.since || ""}" style="flex:1"><input name="perYear" type="number" inputmode="numeric" min="1" max="365" placeholder="Visits per year" value="${c.perYear || ""}" style="flex:1"><button class="primary">Save</button></form>` : ""}
       <div><a href="tel:${phone}">📞 ${esc(phone)}</a> &nbsp; <a href="sms:${phone}">📱 Text</a> ${c.status === "BLOCKED" ? "" : `&nbsp; <a href="sms:${phone}?&body=${encodeURIComponent(reminder(c))}" target="_top">${c.status === "At Risk" || c.status === "Inactive" ? "💌 Invite back" : "🔔 Remind"}</a>`}</div>
       ${c.next ? `<div style="font-size:.85rem;color:${isDue(c) ? "#c62828" : "#1C3D35"}">${c.next.booked ? "✅ Booked" : "📅 Next visit ~"} ${fmt(c.next.date)}${isDue(c) && c.next.days < 0 ? ` (${-c.next.days} days late)` : ""}</div>` : ""}
       <div class="muted">${Number(c.totalVisits) || 0} visits · $${Number(c.totalSpent) || 0} · last ${esc(c.lastVisit || "—")}</div>
@@ -171,13 +176,27 @@ $("types").addEventListener("click", e => {
   if (b) { type = b.dataset.type; draw(); }
 });
 $("list").addEventListener("click", async e => {
-  const phone = e.target.dataset?.phone;
+  const hist = e.target.dataset?.hist;
+  if (hist !== undefined) { editing = editing === hist ? "" : hist; draw(); return; }
+  const phone = e.target.tagName === "BUTTON" ? e.target.dataset.phone : "";
   if (!phone || !confirm("Unblock this customer?")) return;
   try {
     const d = await post({ action: "unblock", phone });
     if (!d.success) throw new Error(d.message);
     load();
   } catch (err) { alert(err.message || "Connection error."); }
+});
+$("list").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, btn = f.querySelector("button");
+  btn.disabled = true;
+  try {
+    const d = await post({ action: "history", phone: f.dataset.phone, since: f.since.value, perYear: f.perYear.value });
+    if (!d.success) throw new Error(d.message || "Could not save.");
+    Object.assign(customers.find(c => String(c.phone) === f.dataset.phone), { since: d.since, perYear: d.perYear });
+    editing = "";
+    draw();
+  } catch (err) { alert(err.message || "Connection error."); btn.disabled = false; }
 });
 // Đã nhập Owner PIN ở tab khác thì mở luôn
 if (sessionStorage.getItem("gcPin")) { pin = sessionStorage.getItem("gcPin"); load(); }
