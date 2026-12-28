@@ -4,9 +4,11 @@
 const CFG = {
   SCRIPT_URL: "https://script.google.com/macros/s/AKfycbxXIb8DcV8BO_COFSWDQNPDglJOoArQdYi3qftAEkIfmsYW48l1ccGNkJ6RCuoKTliL/exec",
   stylist:    "Hanh Dao",
-  openDays:   [1, 2, 3, 4, 5, 6],   // Mon–Sat (0=Sun,1=Mon…6=Sat)
+  openDays:   [0, 1, 2, 3, 4, 5, 6],   // 0=Sun,1=Mon…6=Sat
   openHour:   10,
   closeHour:  19,                    // 7 PM
+  sunOpen:    12.5,                  // Chủ nhật 12:30 PM
+  sunClose:   17,                    // Chủ nhật 5 PM
   slotMin:    15,
   // Schedule optimization:
   //   "regular"  – show all 15-min slots (may leave gaps)
@@ -550,7 +552,7 @@ async function fetchSlots(date) {
 function buildSlots() {
   const wrap     = document.getElementById("time-slots");
   const totalDur = getTotalDur();
-  const slots    = genSlots(totalDur);
+  const slots    = genSlots(totalDur, S.date);
   wrap.innerHTML = "";
 
   if (!slots.length) {
@@ -572,18 +574,19 @@ function buildSlots() {
   });
 }
 
-function genSlots(totalDur) {
+function genSlots(totalDur, date) {
   // Staff mode: 6:00 AM – nửa đêm; khách online theo giờ mở cửa
-  const openMin   = (STAFF_MODE ? 6  : CFG.openHour)  * 60;
-  const closeMin  = (STAFF_MODE ? 24 : CFG.closeHour) * 60;
+  const sunday    = !!date && new Date(date).getDay() === 0;
+  const openMin   = (STAFF_MODE ? 6  : sunday ? CFG.sunOpen  : CFG.openHour)  * 60;
+  const closeMin  = (STAFF_MODE ? 24 : sunday ? CFG.sunClose : CFG.closeHour) * 60;
   const bookedSet = new Set(S.bookedSlots);
   const opt       = CFG.optimization || "reduce";
 
   // Earliest bookable minute today (enforces minBookAheadHours)
   let cutoffMin = 0;
-  if (S.date) {
+  if (date) {
     const now = new Date();
-    const selDate = new Date(S.date); selDate.setHours(0,0,0,0);
+    const selDate = new Date(date); selDate.setHours(0,0,0,0);
     const todayDate = new Date(); todayDate.setHours(0,0,0,0);
     if (!STAFF_MODE && selDate.getTime() === todayDate.getTime()) {
       cutoffMin = now.getHours() * 60 + now.getMinutes() + CFG.minBookAheadHours * 60;
@@ -1387,7 +1390,7 @@ async function rFetchSlots(date) {
   const savedDate = S.date;
   S.date = date;
 
-  const slots = genSlots(totalDur);
+  const slots = genSlots(totalDur, rDate);
   wrap.innerHTML = "";
 
   if (!slots.length) {
